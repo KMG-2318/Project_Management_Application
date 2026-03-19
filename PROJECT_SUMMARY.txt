@@ -1,0 +1,518 @@
+
+================================================================================
+         PROJECT MANAGEMENT APPLICATION — COMPLETE SUMMARY
+================================================================================
+
+DATE    : Current
+AUTHOR  : Project Summary (Auto-Generated)
+LANGUAGE: Python
+UI      : Tkinter (Desktop GUI)
+DATA    : Microsoft Excel (.xlsx) via Pandas + OpenPyXL
+
+================================================================================
+1. WHAT IS THIS PROJECT?
+================================================================================
+
+This is a Desktop-based Project Management Application built entirely in Python.
+It allows users to manage Projects, Tasks (with subtasks), and Project Status
+through a graphical interface. All data is stored in and read from a single
+Excel file (project_data.xlsx). There is no database — Excel is the database.
+
+The application is fully dynamic — it reads column names, data types, and sheet
+structure at runtime, so it does not hardcode any field names. This means if you
+add a new column to the Excel file, the app will automatically show it.
+
+================================================================================
+2. WHAT ARE YOU TRYING TO ACHIEVE?
+================================================================================
+
+- Build a full CRUD (Create, Read, Update, Delete) desktop app on top of Excel
+- Display data from multiple Excel sheets in a clean table UI
+- Support hierarchical tasks (Tasks can have subtasks, subtasks can have sub-subtasks)
+- Validate task hierarchy to prevent circular references and self-parenting
+- Auto-calculate project health status (Green / Amber / Red) based on task delays
+- Watch the Excel file for external changes and auto-refresh the UI
+- Keep the architecture clean, layered, and scalable
+
+================================================================================
+3. TECHNOLOGIES & LIBRARIES USED
+================================================================================
+
+| Technology       | Purpose                                              |
+|------------------|------------------------------------------------------|
+| Python           | Core programming language                            |
+| Tkinter          | Desktop GUI framework (built into Python)            |
+| ttk (Tkinter)    | Themed widgets — Treeview, Button, Frame, Label etc. |
+| Pandas           | Reading/writing Excel sheets as DataFrames           |
+| OpenPyXL         | Excel engine used by Pandas for .xlsx write support  |
+| tkcalendar       | DateEntry widget — calendar date picker in forms     |
+| watchdog         | File system watcher — detects Excel file changes     |
+| pathlib          | Cross-platform file path handling                    |
+| datetime         | Date comparison for status calculation               |
+
+================================================================================
+4. PROJECT FOLDER STRUCTURE
+================================================================================
+
+Project_Management_App/
+│
+├── main.py                          ← Entry point of the application
+│
+├── config/
+│   └── settings.py                  ← All paths and sheet name constants
+│
+├── input/
+│   └── project_data.xlsx            ← The Excel file (the "database")
+│
+├── repository/
+│   └── excel_repository.py          ← All direct Excel read/write operations
+│
+├── core/
+│   ├── schema_reader.py             ← Reads column names and data types
+│   ├── excel_watcher.py             ← Watches Excel file for live changes
+│   ├── task_hierarchy.py            ← Builds parent-child task tree
+│   └── hierarchy_validator.py       ← Validates no circular/self references
+│
+├── services/
+│   ├── data_service.py              ← Main service layer (used by UI)
+│   └── project_status_service.py    ← Calculates Green/Amber/Red status
+│
+├── ui/
+│   ├── main_window.py               ← Main app window with navigation
+│   ├── dynamic_table.py             ← Table that auto-builds from schema
+│   ├── dynamic_form.py              ← Add/Edit form that auto-builds from schema
+│   ├── toolbar.py                   ← Add, Edit, Delete, Refresh buttons bar
+│   ├── project_view.py              ← (Planned) Project-specific view
+│   ├── task_view.py                 ← (Planned) Task-specific view
+│   └── status_view.py               ← (Planned) Status-specific view
+│
+├── controllers/
+│   ├── project_controller.py        ← (Planned) Project business logic
+│   ├── task_controller.py           ← (Planned) Task business logic
+│   └── status_controller.py         ← (Planned) Status business logic
+│
+└── utils/
+    └── dataframe_utils.py           ← (Planned) DataFrame helper functions
+
+================================================================================
+5. EXCEL FILE STRUCTURE (project_data.xlsx)
+================================================================================
+
+The Excel file has 3 sheets:
+
+  Sheet 1: Projects
+  -----------------
+  Stores all projects. Likely columns:
+  ProjectID, ProjectName, StartDate, EndDate, Status, etc.
+
+  Sheet 2: Tasks
+  --------------
+  Stores all tasks linked to projects. Key columns:
+  TaskID, ProjectID, ParentTaskID, TaskName, StartDate, EndDate, Status
+  - TaskID       : Unique ID for each task (auto-generated)
+  - ProjectID    : Links task to a project
+  - ParentTaskID : If filled, this task is a subtask of that parent task
+                   If empty/null, it is a root-level task
+
+  Sheet 3: ProjectStatus
+  ----------------------
+  Stores calculated or tracked status per project.
+  Likely columns: ProjectID, Status, LastUpdated, etc.
+
+================================================================================
+6. FILE-BY-FILE EXPLANATION
+================================================================================
+
+------------------------------------------------------------------------
+main.py
+------------------------------------------------------------------------
+THEORY : The starting point of the entire application. It boots up the app.
+TECHNICAL:
+  - Imports Settings to find the Excel file path
+  - Checks if project_data.xlsx exists — if not, exits with a message
+  - Creates a DataService instance (the main service object)
+  - Creates a Tkinter root window
+  - Passes root and service into MainWindow
+  - Calls root.mainloop() to start the GUI event loop
+  - Old test/debug code is commented out at the bottom
+
+------------------------------------------------------------------------
+config/settings.py
+------------------------------------------------------------------------
+THEORY : Central configuration file. All paths and constants live here.
+         If you move the Excel file or rename a sheet, you only change this file.
+TECHNICAL:
+  - BASE_DIR    : Root folder of the project (resolved dynamically using pathlib)
+  - INPUT_FOLDER: Points to the /input/ subfolder
+  - EXCEL_FILE  : Full path to project_data.xlsx
+  - LOG_FOLDER  : Path to /logs/ folder (planned, not yet used)
+  - SHEETS dict : Maps friendly keys to actual Excel sheet names
+                  { "projects": "Projects", "tasks": "Tasks", "status": "ProjectStatus" }
+
+------------------------------------------------------------------------
+repository/excel_repository.py
+------------------------------------------------------------------------
+THEORY : This is the DATA ACCESS LAYER. It is the only file that directly
+         touches the Excel file. All other layers go through this.
+TECHNICAL:
+  - Uses pandas to read/write Excel sheets
+  - get_all_sheets()         : Returns list of all sheet names in the workbook
+  - read_sheet(sheet_name)   : Reads a sheet and returns a pandas DataFrame
+  - get_columns(sheet_name)  : Returns list of column names from a sheet
+  - write_sheet(sheet, df)   : Writes a full DataFrame back to a sheet
+                               Uses openpyxl engine, mode="a", if_sheet_exists="replace"
+  - append_row(sheet, data)  : Reads sheet → appends new row dict → writes back
+  - update_row(sheet, i, data): Reads sheet → updates row at index i → writes back
+  - delete_row(sheet, i)     : Reads sheet → drops row at index i → resets index → writes back
+
+------------------------------------------------------------------------
+core/schema_reader.py
+------------------------------------------------------------------------
+THEORY : Reads the structure (schema) of the Excel file dynamically.
+         This is what makes the app "dynamic" — it never hardcodes column names.
+TECHNICAL:
+  - get_schema()             : Loops all sheets, reads columns + pandas dtypes
+                               Returns dict: { sheet_name: { columns: [], types: {} } }
+  - get_sheet_schema(sheet)  : Same but for a single sheet only
+
+------------------------------------------------------------------------
+core/excel_watcher.py
+------------------------------------------------------------------------
+THEORY : Watches the Excel file on disk. If someone edits the file externally
+         (e.g., opens it in Excel and saves), the app can detect that and refresh.
+TECHNICAL:
+  - Uses the 'watchdog' library
+  - ExcelChangeHandler : Extends FileSystemEventHandler
+                         on_modified() fires when project_data.xlsx is saved
+                         Calls the callback function passed in
+  - ExcelWatcher       : Creates a watchdog Observer
+                         start() : Schedules the handler on the INPUT_FOLDER
+                         stop()  : Stops and joins the observer thread
+  - NOTE: The watcher is implemented but currently commented out in main_window.py
+          (self.start_watcher() is commented). Ready to be activated.
+
+------------------------------------------------------------------------
+core/task_hierarchy.py
+------------------------------------------------------------------------
+THEORY : Tasks can have subtasks. This file takes a flat list of tasks from
+         Excel and converts it into a nested tree structure for display.
+TECHNICAL:
+  - TaskHierarchyBuilder.build_tree(tasks):
+    Step 1 — Cleans and normalizes each task dict:
+              Converts TaskID and ParentTaskID to integers safely
+              Handles None, "", "nan" for ParentTaskID
+              Adds empty "children" list to each task
+    Step 2 — Builds the tree:
+              If a task has a ParentTaskID that exists → add to parent's children list
+              If no valid parent → it's a root task
+    Returns: List of root tasks, each with nested children
+
+------------------------------------------------------------------------
+core/hierarchy_validator.py
+------------------------------------------------------------------------
+THEORY : Before saving any task, we validate the hierarchy to make sure
+         the data is logically correct and won't cause infinite loops.
+TECHNICAL:
+  - HierarchyValidator.validate(tasks):
+    - Checks no task has itself as parent (self-parenting)
+    - Checks all ParentTaskIDs actually exist in the task list
+    - Calls check_circular() to detect circular chains
+  - check_circular(tasks):
+    - Builds a parent_map: { task_id: parent_id }
+    - For each task, walks up the parent chain
+    - If it visits the same node twice → raises ValueError("Circular hierarchy detected")
+
+------------------------------------------------------------------------
+services/data_service.py
+------------------------------------------------------------------------
+THEORY : The SERVICE LAYER. The UI never talks to the repository directly.
+         It always goes through DataService. This keeps UI and data logic separate.
+TECHNICAL:
+  - Holds instances of ExcelRepository and SchemaReader
+  - get_sheets()                    : Returns all sheet names
+  - get_schema()                    : Returns full workbook schema
+  - get_sheet_data(sheet)           : Returns DataFrame for a sheet
+  - get_columns(sheet)              : Returns column names
+  - add_row(sheet, data)            : Delegates to repo.append_row()
+  - update_row(sheet, index, data)  : Delegates to repo.update_row()
+  - delete_row(sheet, index)        : Delegates to repo.delete_row()
+  - generate_task_id()              : Reads Tasks sheet, finds max TaskID, returns max+1
+                                      Returns 1 if Tasks sheet is empty
+
+------------------------------------------------------------------------
+services/project_status_service.py
+------------------------------------------------------------------------
+THEORY : Calculates the health/status of a project based on its tasks.
+         Uses a traffic light system: Green = good, Amber = some delays, Red = bad.
+TECHNICAL:
+  - calculate_status(tasks_df):
+    - Loops through all tasks for a project
+    - Counts completed tasks (status == "completed")
+    - Counts delayed tasks (EndDate < today AND not completed)
+    - If delayed > 30% of total tasks → return "Red"
+    - If any delayed tasks exist → return "Amber"
+    - Otherwise → return "Green"
+  - NOTE: This service is built and ready but not yet wired into the UI
+
+------------------------------------------------------------------------
+ui/main_window.py
+------------------------------------------------------------------------
+THEORY : The main application window. It is the shell that holds everything.
+         Left side = navigation panel. Right side = content area.
+TECHNICAL:
+  - MainWindow(root, data_service):
+    - Sets window title to "Project Management Application"
+    - Sets window size to 1000x600
+    - build_layout(): Creates main_frame → nav_frame (left) + table_frame (right)
+    - build_sheet_list(): Reads all sheet names from service
+                          Creates one Button per sheet in the nav panel
+                          Each button calls load_sheet(sheet_name) on click
+    - load_sheet(sheet_name): Clears the right content area
+                               Creates a new DynamicTable for the selected sheet
+                               Packs it into table_frame
+  - ExcelWatcher is imported but start_watcher() is commented out (ready to use)
+
+------------------------------------------------------------------------
+ui/dynamic_table.py
+------------------------------------------------------------------------
+THEORY : The main data table. It is "dynamic" because it builds itself from
+         the schema — no hardcoded columns. It also handles the full CRUD flow.
+         For the Tasks sheet, it renders a hierarchical tree view.
+TECHNICAL:
+  - DynamicTable(parent, data_service, sheet_name) extends ttk.Frame
+  - build_table():
+    - Creates a CommandToolbar at the top (Add, Add Subtask, Edit, Delete, Refresh)
+    - Reads columns from data_service.get_columns()
+    - Creates ttk.Treeview with show="tree headings"
+      - "#0" column = Task Hierarchy (tree indent column)
+      - All data columns added dynamically
+  - load_data():
+    - For non-Tasks sheets: flat insert of all rows
+    - For Tasks sheet: converts DataFrame to dict list → TaskHierarchyBuilder
+                       → insert_tree_nodes() recursively
+  - insert_tree_nodes(parent, nodes): Recursively inserts nodes into Treeview
+                                       Each node's children become nested rows
+  - refresh(): Clears all tree rows and calls load_data() again
+  - get_selected_row(): Returns values of the currently focused/selected row
+  - add_record(): Opens DynamicForm for new entry
+                  For Tasks: auto-assigns TaskID, sets ParentTaskID=None
+                  Runs HierarchyValidator before saving
+  - add_subtask(): Only works on Tasks sheet
+                   Gets selected row's TaskID as the ParentTaskID
+                   Opens DynamicForm with parent pre-filled
+                   Runs HierarchyValidator before saving
+  - edit_record(): Gets selected row values and index
+                   Opens DynamicForm pre-filled with existing data
+                   Runs HierarchyValidator before saving (Tasks only)
+  - delete_record(): Gets selected row index → calls data_service.delete_row()
+
+------------------------------------------------------------------------
+ui/dynamic_form.py
+------------------------------------------------------------------------
+THEORY : A popup form window for Add and Edit operations. It is "dynamic"
+         because it builds input fields from the column list automatically.
+         It also has smart field types — date columns get a calendar picker,
+         ParentTaskID gets a dropdown of existing tasks.
+TECHNICAL:
+  - DynamicForm(parent, columns, submit_callback, existing_data, sheet_name, data_service)
+    extends tk.Toplevel (popup window)
+  - For each column:
+    - If column == "ParentTaskID" and sheet is Tasks:
+        Creates a ttk.Combobox with all existing tasks as "ID - TaskName" options
+    - If "date" is in column name (case-insensitive):
+        Creates a tkcalendar DateEntry widget (calendar popup)
+    - Otherwise:
+        Creates a plain ttk.Entry text field
+  - If existing_data is passed (Edit mode): pre-fills all fields with current values
+  - Save button calls submit()
+  - submit():
+    - Collects all field values into a dict
+    - For ParentTaskID dropdown: extracts the integer ID from "ID - Name" string
+    - Checks self-parenting (task cannot be its own parent)
+    - Calls submit_callback(data) → triggers save in DynamicTable
+    - Closes the form window
+
+------------------------------------------------------------------------
+ui/toolbar.py
+------------------------------------------------------------------------
+THEORY : A simple reusable toolbar strip with action buttons.
+TECHNICAL:
+  - CommandToolbar(parent, add_cb, add_subtask_cb, edit_cb, delete_cb, refresh_cb)
+    extends ttk.Frame
+  - Creates 5 buttons: Add | Add Subtask | Edit | Delete | Refresh
+  - Each button is wired to its callback passed from DynamicTable
+  - Packed left-to-right with padding
+
+------------------------------------------------------------------------
+ui/project_view.py
+ui/task_view.py
+ui/status_view.py
+------------------------------------------------------------------------
+THEORY : These are planned sheet-specific views. The idea is that each sheet
+         (Projects, Tasks, ProjectStatus) will eventually have its own
+         dedicated view with custom logic, filters, and display.
+TECHNICAL: Currently empty files. Placeholders for future development.
+
+------------------------------------------------------------------------
+controllers/project_controller.py
+controllers/task_controller.py
+controllers/status_controller.py
+------------------------------------------------------------------------
+THEORY : These are planned controller files. In a proper MVC architecture,
+         controllers handle business logic between the UI and the service layer.
+         For example, task_controller would handle task creation rules,
+         project_controller would handle project lifecycle logic.
+TECHNICAL: Currently empty files. Placeholders for future development.
+
+------------------------------------------------------------------------
+utils/dataframe_utils.py
+------------------------------------------------------------------------
+THEORY : Planned utility file for reusable DataFrame helper functions.
+         For example: filtering, sorting, formatting, type conversion helpers.
+TECHNICAL: Currently empty. Placeholder for future development.
+
+================================================================================
+7. DATA FLOW — HOW IT ALL CONNECTS
+================================================================================
+
+  User clicks a Sheet button in the nav panel
+        ↓
+  MainWindow.load_sheet(sheet_name)
+        ↓
+  DynamicTable is created for that sheet
+        ↓
+  DynamicTable calls DataService.get_columns() → builds Treeview columns
+  DynamicTable calls DataService.get_sheet_data() → loads rows
+        ↓
+  For Tasks sheet → TaskHierarchyBuilder.build_tree() → nested Treeview
+  For other sheets → flat row insert
+        ↓
+  User clicks Add / Edit / Delete
+        ↓
+  DynamicTable opens DynamicForm (popup)
+        ↓
+  User fills form → clicks Save
+        ↓
+  DynamicForm calls submit_callback(data)
+        ↓
+  DynamicTable runs HierarchyValidator (for Tasks)
+        ↓
+  DataService.add_row() / update_row() / delete_row()
+        ↓
+  ExcelRepository reads sheet → modifies DataFrame → writes back to Excel
+        ↓
+  DynamicTable.refresh() → reloads data from Excel → updates UI
+
+================================================================================
+8. ARCHITECTURE PATTERN
+================================================================================
+
+  The project follows a clean LAYERED ARCHITECTURE:
+
+  ┌─────────────────────────────────────────┐
+  │              UI LAYER                   │
+  │  main_window, dynamic_table,            │
+  │  dynamic_form, toolbar                  │
+  └────────────────┬────────────────────────┘
+                   │ calls
+  ┌────────────────▼────────────────────────┐
+  │           SERVICE LAYER                 │
+  │  data_service, project_status_service   │
+  └────────────────┬────────────────────────┘
+                   │ calls
+  ┌────────────────▼────────────────────────┐
+  │          REPOSITORY LAYER               │
+  │  excel_repository                       │
+  └────────────────┬────────────────────────┘
+                   │ reads/writes
+  ┌────────────────▼────────────────────────┐
+  │           DATA SOURCE                   │
+  │  input/project_data.xlsx                │
+  └─────────────────────────────────────────┘
+
+  CORE LAYER (used across all layers):
+  schema_reader, excel_watcher, task_hierarchy, hierarchy_validator
+
+================================================================================
+9. WHAT IS FULLY IMPLEMENTED (DONE)
+================================================================================
+
+  ✅ Settings and configuration (settings.py)
+  ✅ Excel read/write — full CRUD (excel_repository.py)
+  ✅ Dynamic schema detection (schema_reader.py)
+  ✅ Service layer with all CRUD methods (data_service.py)
+  ✅ Auto TaskID generation (data_service.generate_task_id)
+  ✅ Main window with sheet navigation (main_window.py)
+  ✅ Dynamic table — auto-builds columns from schema (dynamic_table.py)
+  ✅ Hierarchical task tree display (task_hierarchy.py + dynamic_table.py)
+  ✅ Hierarchy validation — no circular refs, no self-parenting (hierarchy_validator.py)
+  ✅ Dynamic form — auto-builds fields from schema (dynamic_form.py)
+  ✅ Smart form fields — date picker for dates, dropdown for ParentTaskID
+  ✅ Add record with validation (dynamic_table.add_record)
+  ✅ Add subtask with parent pre-fill (dynamic_table.add_subtask)
+  ✅ Edit record with pre-filled form (dynamic_table.edit_record)
+  ✅ Delete record (dynamic_table.delete_record)
+  ✅ Toolbar with all action buttons (toolbar.py)
+  ✅ Excel file watcher — implemented (excel_watcher.py)
+  ✅ Project status calculation — Green/Amber/Red (project_status_service.py)
+
+================================================================================
+10. WHAT IS PENDING / PLANNED (TODO)
+================================================================================
+
+  ❌ Excel watcher not yet connected to UI (commented out in main_window.py)
+  ❌ project_status_service not yet wired into the UI
+  ❌ project_view.py — empty, needs project-specific UI
+  ❌ task_view.py — empty, needs task-specific UI with filters
+  ❌ status_view.py — empty, needs status dashboard UI
+  ❌ project_controller.py — empty, needs project business logic
+  ❌ task_controller.py — empty, needs task business logic
+  ❌ status_controller.py — empty, needs status business logic
+  ❌ dataframe_utils.py — empty, needs helper functions
+  ❌ No search/filter functionality yet
+  ❌ No sorting on columns yet
+  ❌ No export functionality yet
+  ❌ No logging implemented (LOG_FOLDER defined but unused)
+  ❌ Error handling in UI (currently prints to console, no popup messages)
+
+================================================================================
+11. KEY DESIGN DECISIONS
+================================================================================
+
+  1. EXCEL AS DATABASE
+     No SQL database is used. Excel is the single source of truth.
+     This makes the app portable — just share the .xlsx file.
+
+  2. FULLY DYNAMIC UI
+     No column names are hardcoded in the UI. Everything is read from the
+     Excel schema at runtime. Add a column in Excel → it appears in the app.
+
+  3. HIERARCHICAL TASKS
+     Tasks support unlimited nesting depth via ParentTaskID.
+     The tree is built recursively and displayed using Treeview's tree mode.
+
+  4. VALIDATION BEFORE SAVE
+     Every task add/edit runs through HierarchyValidator before writing to Excel.
+     This prevents corrupt data from ever reaching the file.
+
+  5. SEPARATION OF CONCERNS
+     UI does not touch Excel directly. Service does not know about UI.
+     Repository only knows about Excel. Clean boundaries between layers.
+
+================================================================================
+12. HOW TO RUN THE APPLICATION
+================================================================================
+
+  Prerequisites:
+    pip install pandas openpyxl tkcalendar watchdog
+
+  Run:
+    python main.py
+
+  Requirements:
+    - Python 3.8+
+    - input/project_data.xlsx must exist with sheets: Projects, Tasks, ProjectStatus
+
+================================================================================
+END OF SUMMARY
+================================================================================
