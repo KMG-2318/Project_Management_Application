@@ -1,50 +1,107 @@
+import pandas as pd
+
+
 class ProgressService:
 
-    def safe_float(self, value):
-        try:
-            if value in [None, "", "nan"]:
-                return 0.0
-            return float(value)
-        except:
-            return 0.0
-
+    # ==============================
+    # 🚀 CALCULATE TASK PROGRESS (RECURSIVE)
+    # ==============================
     def calculate_task_progress(self, tasks):
 
-        task_map = {t["TaskID"]: t for t in tasks if t.get("TaskID")}
+        # ==============================
+        # STEP 1: Normalize IDs
+        # ==============================
+        task_map = {}
+        children_map = {}
 
-        def compute(task):
+        for t in tasks:
 
-            children = [
-                t for t in tasks
-                if str(t.get("ParentTaskID")) == str(task["TaskID"])
-            ]
+            # Normalize TaskID
+            try:
+                task_id = int(float(t.get("TaskID")))
+            except:
+                continue
 
-            # Leaf task
+            # Normalize ParentTaskID
+            parent_raw = t.get("ParentTaskID")
+
+            try:
+                parent_id = int(float(parent_raw)) if parent_raw not in [None, "", "nan"] and not pd.isna(parent_raw) else None
+            except:
+                parent_id = None
+
+            t["TaskID"] = task_id
+            t["ParentTaskID"] = parent_id
+
+            task_map[task_id] = t
+
+            if parent_id is not None:
+                children_map.setdefault(parent_id, []).append(task_id)
+
+        # ==============================
+        # STEP 2: Recursive calculation
+        # ==============================
+        def compute(task_id):
+
+            task_id = int(task_id)
+            task = task_map.get(task_id)
+
+            if not task:
+                return 0.0
+
+            children = children_map.get(task_id, [])
+
+            # ✅ Leaf node
             if not children:
-                return self.safe_float(task.get("Progress"))
+                val = task.get("Progress")
 
-            # Parent task
-            child_progress = [compute(child) for child in children]
+                try:
+                    return float(val)
+                except:
+                    return 0.0
 
-            avg = sum(child_progress) / len(child_progress) if child_progress else 0
+            # ✅ Parent node → average of children
+            child_values = [compute(child_id) for child_id in children]
 
-            task["Progress"] = round(avg, 2)
+            avg = sum(child_values) / len(child_values) if child_values else 0.0
 
-            return task["Progress"]
+            avg = round(avg, 2)
 
-        for task in tasks:
-            compute(task)
+            task["Progress"] = avg
+
+            return avg
+
+        # ==============================
+        # STEP 3: Run for root tasks
+        # ==============================
+        for t in tasks:
+
+            parent = t.get("ParentTaskID")
+
+            if parent is None:
+                compute(t["TaskID"])
 
         return tasks
 
+    # ==============================
+    # 📊 PROJECT PROGRESS
+    # ==============================
     def calculate_project_progress(self, tasks):
 
-        valid_progress = [
-            self.safe_float(t.get("Progress"))
-            for t in tasks
+        root_tasks = [
+            t for t in tasks
+            if t.get("ParentTaskID") is None
         ]
 
-        if not valid_progress:
-            return 0
+        if not root_tasks:
+            return 0.0
 
-        return round(sum(valid_progress) / len(valid_progress), 2)
+        values = []
+
+        for t in root_tasks:
+            try:
+                values.append(float(t.get("Progress")))
+            except:
+                values.append(0.0)
+
+        return round(sum(values) / len(values), 2)
